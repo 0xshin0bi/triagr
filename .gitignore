@@ -1,0 +1,15 @@
+.vscode
+CS_token.txt
+MNDT_token.txt
+script_last_run.txt
+.env
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+.venv
+*_report_*
+*.txt
+*.pdf
+.claude
