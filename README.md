@@ -1,8 +1,12 @@
-# triagr — CLI
+# triagr - CLI
 
-Multi-source IOC enrichment tool for **analyst triage**. Point it at an IP, domain, FQDN, or file hash and it queries up to 14 threat-intel APIs **in parallel**, normalises every response into a single set of triage-focused categories, and prints a structured, colour-coded report (or exports it to PDF).
+Multi-source IOC enrichment tool for **analyst triage**.
 
-The whole point is **context density with attribution**: instead of pivoting through 15 consoles, you get one page where every fact carries the source that reported it, corroborating sources are merged, and disagreements are flagged — so you can make a call quickly and defensibly.
+- triagr relies does not perform additional calculations or analysis, but merely presents the important data for a CTI analyst in a comfortable way. 
+- Queries up to 14 threat-intel APIs in parallel.
+- Normalises every response into one set of triage-focused categories.
+- Prints a structured console report, or exports to PDF.
+- Every fact carries the source that reported it; corroborating sources are merged, disagreements are flagged as **DISPUTE**, which gives the analyst more control.
 
 ---
 
@@ -19,17 +23,18 @@ pip install -r requirements.txt
 
 ## Configuration
 
-Copy [`.env.example`](.env.example) to `.env` in the project root and fill in the keys you have.  
-Each API is enabled automatically as soon as its key(s) are filled in.  
-Leave a key blank or omit it to disable that source — the tool will skip it silently.
-
-```bash
-cp .env.example .env
-```
+- Copy [`.env.example`](.env.example) to `.env` in the project root:
+  ```bash
+  cp .env.example .env
+  ```
+- Fill in the keys you have.
+- A source is enabled automatically once its key(s) are set.
+- Leave a key blank (or omit it) to disable that source - it's skipped silently.
 
 ### SDKs used
 
-Most sources are queried via plain HTTP; a few go through the vendor's official Python SDK:
+- Most sources are called directly over `requests`: VirusTotal, AbuseIPDB, MDTI, MISP, Cymru, URLScan, ThreatFox, Spur, OpenAI.
+- A few go through the vendor's official Python SDK:
 
 | Source | SDK package |
 |--------|-------------|
@@ -39,65 +44,59 @@ Most sources are queried via plain HTTP; a few go through the vendor's official 
 | IPInfo | `ipinfo` |
 | Censys | `censys` |
 
-Everything else (VirusTotal, AbuseIPDB, MDTI, MISP, Cymru, URLScan, ThreatFox, Spur, OpenAI) is called directly over `requests`.
-
 ---
 
 ## Usage
 
-### Enrich a single IOC
+### Single IOC
 
 ```bash
 python triagr.py -s <IOC>
 ```
 
-### Enrich a single IOC with an AI verdict
+### Single IOC with an AI verdict
 
-Appending `--ai` requests a GPT-4o-mini verdict after all sources are collected.  
-Requires `OPENAI_API_KEY` to be set.
+- Appending `--ai` requests a GPT-4o-mini verdict after all sources are collected.
+- Requires `OPENAI_API_KEY`.
 
 ```bash
 python triagr.py -s <IOC> --ai
 ```
 
-### Export one or more IOCs to PDF
+### Export to PDF
 
-Comma-separate multiple IOCs. The PDF is saved to the current directory with a timestamped name, or to a custom path via `-o`.
+- Comma-separate multiple IOCs.
+- Saved to the current directory with a timestamped name, or a custom path via `-o`.
 
 ```bash
 python triagr.py -pdf "1.1.1.1, evil.com, 5d41402abc4b2a76b9719d911017c592"
 python triagr.py -pdf "1.1.1.1, evil.com" -o my_report.pdf
 ```
 
-### Enrich IOCs from a file
+### Enrich from a file
 
-Pass a `.txt` file containing one IOC per line. Defanged IOCs are cleaned automatically. Duplicate entries are removed before enrichment.
+- Pass a `.txt` file with one IOC per line.
+- Defanged IOCs are cleaned automatically; duplicates are removed.
+- Pair with `-pdf` to export all of them into one report; comma-separated IOCs on the command line are merged in too.
 
 ```bash
 python triagr.py -input iocs.txt
-```
-
-Pair with `-pdf` to export all IOCs from the file into a single PDF report. You can optionally add comma-separated IOCs directly on the command line at the same time — both sources are merged and deduplicated.
-
-```bash
 python triagr.py -input iocs.txt -pdf
 python triagr.py -input iocs.txt -pdf "8.8.8.8" -o my_report.pdf
 ```
 
 ### IP comparison table in PDF
 
-Add `--table-ip` to any PDF command to insert a side-by-side comparison table of all IPv4 addresses at the start of the report (after the cover page, before individual IOC sections).  
-The table is split into two sections:
-
-- **Identity & Flags** — IP, In MISP, ASN, ASN name, org/hosting, CIDR, Is VPN, Is Bot, Is TOR  
-- **Activity** — IP, passive DNS, VT communicating / downloaded / referrer file counts
+- Add `--table-ip` to any PDF command for a side-by-side comparison table of all IPv4 addresses, inserted before the individual IOC sections.
+- Split into two parts:
+  - **Identity & Flags** - IP, In MISP, ASN, ASN name, org/hosting, CIDR, Is VPN, Is Bot, Is TOR
+  - **Activity** - IP, passive DNS, VT communicating / downloaded / referrer file counts
+- Silently ignored if none of the IOCs are IPv4.
 
 ```bash
 python triagr.py -pdf "1.1.1.1, 8.8.8.8, 9.9.9.9" --table-ip
 python triagr.py -input iocs.txt -pdf --table-ip -o report.pdf
 ```
-
-If none of the provided IOCs are IPv4 addresses, `--table-ip` is silently ignored.
 
 ---
 
@@ -112,57 +111,40 @@ If none of the provided IOCs are IPv4 addresses, `--table-ip` is silently ignore
 | SHA1 hash | `aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d` |
 | SHA256 hash | `2cf24db...` |
 
-Defanged IOCs (e.g. `1.2.3[.]4` or `hxxps://evil[.]com`) are cleaned automatically.
+- Defanged IOCs (e.g. `1.2.3[.]4`, `hxxps://evil[.]com`) are cleaned automatically.
 
 ---
 
-## Output sections — the triage backbone
+## Output sections
 
-Every source is normalised into the same small set of categories, chosen so an analyst can answer the questions that actually drive a triage decision — *is it bad, who is behind it, is it hiding, what is it doing, what has it done before, and what is it?* Read them top-down and you have a verdict.
+As mentioned, each category answers one triage question.
 
-Sections with no data for a given IOC are hidden automatically (`ATTRIBUTION` is always shown so "checked, nothing found" never looks like "not checked").
+| Section | Triage question | What it contains |
+|---------|------------------|-------------------|
+| **RISK / REPUTATION** | Is it bad? | Abuse score, GreyNoise/VT/MDTI/Cymru/ThreatFox verdicts |
+| **ATTRIBUTION** | Who is behind it? | Threat actor, malware family, threat types, kill chain, YARA rules, PE sections, VT submissions, tags |
+| **ANONYMIZATION** | Is it hiding? | VPN, TOR, proxy, relay, hosting flags (multi-source consensus, disputes flagged) |
+| **BEHAVIORAL INDICATORS** | How does it act? | Bot flag, targeted countries, Spur client activity |
+| **NETWORK ACTIVITY** | What is it doing? | Open ports, port details, Cymru netflow, GreyNoise scanning, URLScan files/URLs, VT relationship counts |
+| **HISTORICAL / PASSIVE DNS** | What has it done before? | First/last seen, passive DNS, reverse hostnames, URLScan observations |
+| **IDENTITY** | What is it? | ASN, org, CIDR, country, ISP, WHOIS, GreyNoise RIOT block, file metadata |
+| **AI VERDICT** | Quick summary | GPT-4o-mini verdict, confidence, reasoning (`--ai` only) |
 
-| Section | Triage question it answers | What it contains |
-|---------|---------------------------|------------------|
-| **RISK / REPUTATION** | *Is it bad?* | Abuse score, GreyNoise/VT/MDTI/Cymru/ThreatFox verdicts |
-| **ATTRIBUTION** | *Who is behind it?* | Threat actor, malware family, threat types, kill chain, ThreatFox context, YARA rules, PE sections, VT submissions, associated tags |
-| **ANONYMIZATION** | *Is it hiding?* | VPN, TOR, proxy, relay, hosting flags (consensus across multiple sources; disputes flagged) |
-| **BEHAVIORAL INDICATORS** | *How does it act?* | Bot flag; targeted countries; Spur client activity |
-| **NETWORK ACTIVITY** | *What is it doing?* | Open ports, port details, Cymru netflow, GreyNoise scanning, URLScan files/URLs, VT relationship counts |
-| **HISTORICAL / PASSIVE DNS** | *What has it done before?* | First/last seen, passive DNS records, reverse hostnames, URLScan observations |
-| **IDENTITY** | *What is it?* | ASN, org, CIDR, country, ISP, WHOIS record, GreyNoise RIOT block, file metadata (hashes) |
-| **AI VERDICT** | *Quick summary* | GPT-4o-mini verdict, confidence, and reasoning (`--ai` only) |
+- Empty sections are hidden automatically - except `ATTRIBUTION`, always shown so "nothing found" never looks like "not checked".
+- Each value shows its source in grey brackets, e.g. `[GreyNoise]`.
+- Sources that disagree (e.g. VPN vs. not) are marked **DISPUTE** instead of silently resolved.
 
-Each value shows the source API in grey brackets, e.g. `[GreyNoise]`.
-When multiple sources disagree (e.g. one says VPN, another does not), the row is marked **DISPUTE**.
+### Cross-source overlap
 
-### Cross-source overlap — why the same fact appears from several systems
+Overlapping answers from different providers are kept on purpose - agreement (or disagreement) between independent sources is itself signal:
 
-triagr deliberately keeps **overlapping** answers from different providers rather than picking one, because in triage the *agreement* (or disagreement) between independent sources is itself signal. Within each category, values from different systems are merged so you see the full corroboration at a glance:
+- **Anonymization** - VPN/TOR/proxy/hosting consensus-voted across IPInfo, Spur, GreyNoise, and others.
+- **Passive DNS** - merged from VirusTotal, MDTI, and Team Cymru, de-duplicated by most-recent sighting.
+- **Attribution** - pooled from VirusTotal, CrowdStrike, ThreatFox, and MISP.
+- **Risk / reputation** - AbuseIPDB, GreyNoise, VirusTotal, MDTI, Cymru, and ThreatFox each contribute their own verdict side by side.
+- **Network activity** - open ports unified across Shodan, Censys, and Cymru, keeping the freshest observation per port.
 
-- **Anonymization (VPN / TOR / proxy / hosting)** — consensus-voted across **IPInfo, Spur, GreyNoise** (and others). A unanimous "VPN" is stronger than one vendor's guess; a split is surfaced as **DISPUTE** instead of being silently resolved.
-- **Passive DNS / resolutions** — merged from **VirusTotal, MDTI, and Team Cymru**, de-duplicated by most-recent sighting, each record tagged with the source that saw it.
-- **Attribution (actors / malware families)** — pooled from **VirusTotal, CrowdStrike, ThreatFox, and MISP**, so a family named by one is corroborated (or contradicted) by the others.
-- **Risk / reputation verdicts** — **AbuseIPDB, GreyNoise, VirusTotal, MDTI, Cymru, ThreatFox** each contribute their own score/verdict side by side, so a single noisy source can't dominate the picture.
-- **Network activity (open ports / services)** — unified across **Shodan, Censys, and Cymru**, keeping the freshest observation per port while retaining first-seen history.
-
-The result is that an analyst gets the **best possible context per IOC**: not one vendor's opinion, but the overlap of everything that has an opinion — with attribution intact so the reasoning is auditable.
-
-<details>
-<summary>Full section field reference</summary>
-
-| Section | What it contains |
-|---------|-----------------|
-| **AI VERDICT** | GPT-4o-mini verdict, confidence, and reasoning (`--ai` only) |
-| **RISK / REPUTATION** | Abuse score, GreyNoise/VT/MDTI/Cymru/ThreatFox verdicts |
-| **ATTRIBUTION** | Threat actor, malware family, threat types, kill chain, ThreatFox context, YARA rules, PE sections, VT submissions, associated tags |
-| **ANONYMIZATION** | VPN, TOR, proxy, relay, hosting flags (consensus across multiple sources; disputes are flagged) |
-| **BEHAVIORAL INDICATORS** | Bot flag; targeted countries; Spur client activity |
-| **NETWORK ACTIVITY** | Open ports, port details, Cymru netflow, GreyNoise scanning, URLScan files/URLs, VT relationship counts |
-| **HISTORICAL / PASSIVE DNS** | First/last seen, passive DNS records, reverse hostnames, URLScan observations |
-| **IDENTITY** | ASN, org, CIDR, country, ISP, WHOIS record, GreyNoise RIOT block, file metadata (hashes) |
-
-</details>
+Net result: an analyst gets the overlap of everything that has an opinion on an IOC, with attribution intact so the reasoning stays auditable.
 
 ---
 
@@ -189,14 +171,15 @@ The result is that an analyst gets the **best possible context per IOC**: not on
 
 ## Source connectivity
 
-After each console run (single IOC or `-input` console mode) triagr prints a **SOURCE CONNECTIVITY** summary — one line per source so you can trust the coverage of that particular triage. This separates *"the source was checked and had nothing"* from *"the source never answered"*, which an empty data section alone can't tell you:
+- After each console run, triagr prints a **SOURCE CONNECTIVITY** summary - one line per source.
+- Separates "checked, nothing found" from "never answered", which an empty data section alone can't tell you.
 
 | State | Meaning |
 |-------|---------|
-| **ok** (green) | Reachable and authenticated — a blank data section genuinely means "nothing found" |
+| **ok** (green) | Reachable and authenticated - an empty section genuinely means "nothing found" |
 | **auth failed** (yellow) | Reached the API but the key was rejected (401/403) |
-| **rate limited** (yellow) | Throttled (429) — results may be partial |
-| **unreachable** (red) | Timeout / connection / DNS failure — the API never answered |
+| **rate limited** (yellow) | Throttled (429) - results may be partial |
+| **unreachable** (red) | Timeout / connection / DNS failure |
 | **server error** (red) | The API returned a 5xx |
 | **off** (grey) | Not configured (no key in `.env`) |
 | **idle** (grey) | Configured but not queried for this IOC type (e.g. Shodan on a domain) |
@@ -205,8 +188,8 @@ After each console run (single IOC or `-input` console mode) triagr prints a **S
 
 ## Tips
 
-- The tool prints **only sections that have data**. An empty section means no source returned relevant results for that IOC type — cross-check the **SOURCE CONNECTIVITY** summary to confirm the source was actually reachable.
-- The startup banner lists which APIs are currently active based on your `.env`.
-- PDF reports include all the same enrichment data as the terminal output, grouped by the same sections (the SOURCE CONNECTIVITY summary is console-only).
-- For file hashes, IP-only sources (GreyNoise, Shodan, AbuseIPDB, etc.) are skipped automatically.
-- Every HTTP call has a default **20-second timeout**; override it with the `TRIAGR_HTTP_TIMEOUT` environment variable (seconds) if a source is slow on your network.
+- Empty sections mean no source returned results for that IOC type - check **SOURCE CONNECTIVITY** to confirm the source was actually reachable.
+- The startup banner lists which APIs are active based on your `.env`.
+- PDF reports mirror the console sections; the SOURCE CONNECTIVITY summary is console-only.
+- File hashes skip IP-only sources (GreyNoise, Shodan, AbuseIPDB, etc.) automatically.
+- Every HTTP call has a 20-second default timeout; override with the `TRIAGR_HTTP_TIMEOUT` env var (seconds).

@@ -22,8 +22,17 @@ the older API this script was originally written against:
 The OUTPUT of ``gn_parse_relevant_fields_from_raw_dict`` is kept
 identical to the prior shape so the downstream renderers do not change.
 """
-from greynoise import GreyNoise
-from greynoise.api import APIConfig
+try:
+    from greynoise import GreyNoise
+    from greynoise.api import APIConfig
+    _GN_SDK_COMPATIBLE = True
+except ImportError:
+    # Pre-3.0 greynoise SDKs don't expose APIConfig. This is caught here
+    # (rather than left to propagate) so a stale SDK only disables GreyNoise
+    # for this run instead of crashing the whole CLI on import.
+    GreyNoise = None
+    APIConfig = None
+    _GN_SDK_COMPATIBLE = False
 
 from config import GN_SECRET
 from utils import health
@@ -35,6 +44,14 @@ def gn_open_session():
     The greynoise SDK (v3+) constructor no longer accepts ``api_key=...``
     directly; it takes a single ``APIConfig`` dataclass.
     """
+    if not _GN_SDK_COMPATIBLE:
+        print(
+            "[-] GN: the installed 'greynoise' package is too old (pre-3.0, "
+            "missing APIConfig) - skipping GreyNoise for this run.\n"
+            "    Fix: pip install --upgrade greynoise   "
+            "(requirements.txt now pins greynoise>=3.0.0)."
+        )
+        return None
     try:
         config = APIConfig(
             api_key=GN_SECRET,
