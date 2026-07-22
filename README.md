@@ -164,7 +164,7 @@ Net result: an analyst gets the overlap of everything that has an opinion on an 
 | MDTI (Microsoft) | `MDTI_TENANT_ID`, `MDTI_CLIENT_ID`, `MDTI_CLIENT_SECRET` | Threat score, passive DNS, WHOIS, reputation |
 | Spur | `SPUR_SECRET` | VPN/tunnel operators, client count and behaviour |
 | Censys | `CENSYS_OLD_API_ID`, `CENSYS_OLD_API_SECRET` | Host/service enumeration |
-| MISP | `MISP_SECRET` | CTI tags (optional, organisation-specific) |
+| MISP | `MISP_SECRET`, `MISP_API_DOMAIN` | CTI tags (self-hosted; both required to enable) |
 | OpenAI | `OPENAI_API_KEY` | AI verdict (`--ai` flag only) |
 
 ---
@@ -193,3 +193,4 @@ Net result: an analyst gets the overlap of everything that has an opinion on an 
 - PDF reports mirror the console sections; the SOURCE CONNECTIVITY summary is console-only.
 - File hashes skip IP-only sources (GreyNoise, Shodan, AbuseIPDB, etc.) automatically.
 - Every HTTP call has a 20-second default timeout; override with the `TRIAGR_HTTP_TIMEOUT` env var (seconds).
+- Team Cymru's `/details` endpoint is much slower for high-volume IPs (public resolvers, large CDNs return multi-megabyte netflow sets), so it gets its own 120-second budget — override with `TRIAGR_CYMRU_TIMEOUT` (seconds).

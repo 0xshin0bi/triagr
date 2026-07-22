@@ -70,6 +70,15 @@ _TBL_HDR_STYLE = ParagraphStyle("tbl_hdr", parent=_S["normal"],
 _TBL_VAL_STYLE = ParagraphStyle("tbl_val", parent=_S["normal"],
                                  fontSize=7.5, leading=10)
 
+# Cover-page "Source Connectivity" heading + note
+_COV_SECTION_STYLE = ParagraphStyle("cov_section", parent=_S["normal"],
+                                    fontSize=13, textColor=NAVY,
+                                    fontName="Helvetica-Bold",
+                                    alignment=TA_CENTER, leading=17)
+_COV_NOTE_STYLE = ParagraphStyle("cov_note", parent=_S["normal"],
+                                 fontSize=8.5, textColor=GRAY,
+                                 alignment=TA_CENTER, leading=12)
+
 
 # ── Value-shape helpers (mirrored from normalized_printer.py, no colorama) ─────
 
@@ -1164,7 +1173,52 @@ def _build_ioc_section(ioc_value: str, normalized: dict) -> list:
     return story
 
 
-def _build_cover_page(results: list) -> list:
+# ── Source connectivity (top-of-report summary) ────────────────────────────────
+
+# Human-facing display names, mirrored from the console renderer.
+_PDF_SRC_DISPLAY = {
+    "crowdstrike": "CrowdStrike", "misp": "MISP", "threatfox": "ThreatFox",
+    "abuseipdb": "AbuseIPDB", "greynoise": "GreyNoise", "shodan": "Shodan",
+    "virustotal": "VirusTotal", "ipinfo": "IPInfo", "urlscan": "URLScan",
+    "cymru": "Cymru", "mdti": "MDTI", "spur": "Spur", "censys": "Censys",
+}
+
+# status -> (hex color, label). Green = reachable+authenticated; amber =
+# reachable but auth/quota problem; red = down/erroring; gray = not participating.
+_PDF_STATUS_STYLE = {
+    "ok":          ("#2E7D32", "ok"),
+    "auth":        (AMBER,     "auth failed (bad/missing key)"),
+    "rate":        (AMBER,     "rate limited"),
+    "unreachable": ("#C62828", "unreachable"),
+    "server":      ("#C62828", "server error"),
+    "off":         ("#78909C", "off (not configured)"),
+    "idle":        ("#78909C", "idle (not queried for this IOC type)"),
+}
+
+
+def _source_connectivity_table(snapshot: dict) -> Table:
+    rows = [[Paragraph("Source", _TBL_HDR_STYLE), Paragraph("Status", _TBL_HDR_STYLE)]]
+    for api, status in snapshot.items():
+        name = _PDF_SRC_DISPLAY.get(api, api.capitalize())
+        color, label = _PDF_STATUS_STYLE.get(status, ("#78909C", status))
+        rows.append([_p(name),
+                     _ph(f'<font color="{color}"><b>{_esc(label)}</b></font>')])
+    t = Table(rows, colWidths=[55 * mm, 95 * mm], hAlign="CENTER")
+    t.setStyle(TableStyle([
+        ("BACKGROUND",     (0, 0), (-1, 0), NAVY),
+        ("FONTSIZE",       (0, 0), (-1, -1), 8.5),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, ROW_ALT]),
+        ("GRID",           (0, 0), (-1, -1), 0.25, HexColor("#BDBDBD")),
+        ("VALIGN",         (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING",    (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING",   (0, 0), (-1, -1), 6),
+        ("TOPPADDING",     (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING",  (0, 0), (-1, -1), 3),
+    ]))
+    return t
+
+
+def _build_cover_page(results: list, api_health: dict | None = None) -> list:
     ts    = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     story = [
         Spacer(1, 30 * mm),
@@ -1192,16 +1246,32 @@ def _build_cover_page(results: list) -> list:
         ("BOTTOMPADDING",  (0, 0), (-1, -1), 4),
     ]))
     story.append(tbl)
+
+    # Source connectivity summary, right on the cover (top of the report).
+    if api_health:
+        story.append(Spacer(1, 12 * mm))
+        story.append(Paragraph("Source Connectivity", _COV_SECTION_STYLE))
+        story.append(Spacer(1, 1 * mm))
+        if len(results) > 1:
+            story.append(Paragraph("Aggregated across all IOCs in this report.",
+                                   _COV_NOTE_STYLE))
+        story.append(Spacer(1, 3 * mm))
+        story.append(_source_connectivity_table(api_health))
+
     story.append(PageBreak())
     return story
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def render_pdf_report(results: list, output_path: str, table_ip: bool = False) -> None:
+def render_pdf_report(results: list, output_path: str, table_ip: bool = False,
+                      api_health: dict | None = None) -> None:
     """
-    results   = [(ioc_value, normalized_dict), ...]
-    table_ip  = when True, inserts an IP comparison table after the cover page
+    results    = [(ioc_value, normalized_dict), ...]
+    table_ip   = when True, inserts an IP comparison table after the cover page
+    api_health = optional {api_name: status} snapshot; when given, a "Source
+                 Connectivity" summary is rendered on the cover page. For multi-IOC
+                 reports it is the aggregate across the whole run.
     """
     doc = BaseDocTemplate(
         output_path,
@@ -1214,7 +1284,7 @@ def render_pdf_report(results: list, output_path: str, table_ip: bool = False) -
                   id="main")
     doc.addPageTemplates([PageTemplate(id="main", frames=[frame], onPage=_footer)])
 
-    story = _build_cover_page(results)
+    story = _build_cover_page(results, api_health=api_health)
 
     if table_ip:
         ip_results = [(v, n) for v, n in results if n.get("ioc_type") == "ipv4"]

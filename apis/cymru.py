@@ -1,20 +1,36 @@
 """Team Cymru enrichment."""
+import os
 import time
+
+import requests
+
 from utils import http
 
 from config import CM_API_DOMAIN, CM_SECRET
 from utils.errors import safe_get
 from utils.general import general_get_value_from_dictchain
 
+# The /details endpoint returns the full communications (netflow) set, which for
+# high-volume IPs — public resolvers, large CDNs — is several megabytes and takes
+# the API 40-90s to build. That is well past the shared 20s default in utils.http,
+# so Cymru gets its own budget; otherwise those IPs always read-timeout.
+# Override with TRIAGR_CYMRU_TIMEOUT=<seconds>.
+_CM_TIMEOUT = float(os.environ.get("TRIAGR_CYMRU_TIMEOUT", "120"))
+
 
 def cm_get_foundation_res(ip, ioc_type):
+    if ioc_type != "ipv4":
+        return None
+    # Brief pace: both Cymru targets fire at once from the orchestrator.
     time.sleep(4)
-    if ioc_type == "ipv4":
-        CM_HEADERS = {"Authorization": f"Token {CM_SECRET}"}
-        foundation_params = {"ips": ip}
-        cm_foundation_res = http.get(f"{CM_API_DOMAIN}/api/scout/ip/foundation", headers=CM_HEADERS, params=foundation_params)
+    CM_HEADERS = {"Authorization": f"Token {CM_SECRET}"}
+    foundation_params = {"ips": ip}
+    try:
+        cm_foundation_res = http.get(f"{CM_API_DOMAIN}/api/scout/ip/foundation", headers=CM_HEADERS,
+                                     params=foundation_params, timeout=_CM_TIMEOUT)
         return cm_foundation_res.json()
-    else:
+    except requests.exceptions.RequestException as e:
+        print(f"[-] Cymru: foundation lookup failed for {ip}: {type(e).__name__}")
         return None
 
 
@@ -60,15 +76,25 @@ def cm_parse_foundationres_insights(foundation_insights_dict):
 
 
 def cm_get_ip_details_res(ip, ioc_type):
-    if ioc_type == "ipv4":
-        CM_HEADERS = {"Authorization": f"Token {CM_SECRET}"}
-        # No 'sections' filter — the default response includes all sections,
-        # plus 'communications' and 'identity' which are only returned when
-        # no section filter is applied.
-        ip_details_params = {"ip": ip}
-        cm_ipdetails_res = http.get(f"{CM_API_DOMAIN}/api/scout/ip/{ip}/details", headers=CM_HEADERS, params=ip_details_params)
+    if ioc_type != "ipv4":
+        return None
+    CM_HEADERS = {"Authorization": f"Token {CM_SECRET}"}
+    # No 'sections' filter — the default response includes all sections,
+    # plus 'communications' and 'identity' which are only returned when
+    # no section filter is applied.
+    ip_details_params = {"ip": ip}
+    try:
+        cm_ipdetails_res = http.get(f"{CM_API_DOMAIN}/api/scout/ip/{ip}/details", headers=CM_HEADERS,
+                                    params=ip_details_params, timeout=_CM_TIMEOUT)
         return cm_ipdetails_res.json()
-    else:
+    except requests.exceptions.ReadTimeout:
+        print(f"[-] Cymru: details lookup for {ip} exceeded {_CM_TIMEOUT:.0f}s - skipping Cymru details "
+              f"for this IOC.\n"
+              f"    High-volume IPs return a very large netflow set; raise it with "
+              f"TRIAGR_CYMRU_TIMEOUT=<seconds> if you need this data.")
+        return None
+    except requests.exceptions.RequestException as e:
+        print(f"[-] Cymru: details lookup failed for {ip}: {type(e).__name__}")
         return None
 
 

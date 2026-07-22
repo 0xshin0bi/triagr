@@ -32,9 +32,9 @@ SPUR_SECRET = os.getenv("SPUR_SECRET")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 CENSYS_OLD_API_ID = os.getenv("CENSYS_OLD_API_ID")
 CENSYS_OLD_API_SECRET = os.getenv("CENSYS_OLD_API_SECRET")
+MISP_API_DOMAIN = os.getenv("MISP_API_DOMAIN")
 
 # ----------------------- API Domains -----------------------------#
-MISP_API_DOMAIN = "https://insert-your-misp-domain-here.com"
 VT_API_DOMAIN = "https://www.virustotal.com"
 ABUSEIPDB_API_DOMAIN = "https://api.abuseipdb.com"
 CM_API_DOMAIN = "https://recon.cymru.com"
@@ -52,7 +52,7 @@ IS_FILE = ["md5", "sha1", "sha256"]
 # present in the .env file. AlienVault has a hardcoded API key inside the
 # module (no env var) so its tuple is empty and it is always enabled.
 MODULE_REQUIRED_SECRETS = {
-    "misp":           (MISP_SECRET,),
+    "misp":           (MISP_SECRET, MISP_API_DOMAIN),
     "crowdstrike":    (CS_CLIENT_ID, CS_CLIENT_SECRET),
     "threatfox":      (THREATFOX_SECRET,),
     "abuseipdb":      (ABUSE_SECRET,),

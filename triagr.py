@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from colorama import Fore, Style
 
-from config import RUNTIME_FILENAME, enabled_modules, is_module_enabled
+from config import RUNTIME_FILENAME, is_module_enabled
 from utils import health
 from utils.general import general_clean_ioc_from_bad_chars, remove_unknown_data_types_from_iocs
 from utils.runtime import save_script_runtime_to_file
@@ -60,14 +60,6 @@ def main():
     gn_session = gn_open_session() if is_module_enabled("greynoise") else None
 
     # ------------------------------------------logo---------------------------------------------#
-    # Build the "Utilized APIs" line from whichever modules currently have
-    # their secrets set in .env (instead of a hardcoded list).
-    enabled = enabled_modules()
-    if enabled:
-        enabled_display = ", ".join(name.capitalize() for name in enabled)
-    else:
-        enabled_display = "(none - set the relevant API secrets in .env)"
-
     ascii_art = f"""
 {Fore.BLUE}{Style.BRIGHT}████████╗██████╗░██╗░█████╗░░██████╗░██████╗░
 ╚══██╔══╝██╔══██╗██║██╔══██╗██╔════╝░██╔══██╗
@@ -75,7 +67,7 @@ def main():
 ░░░██║░░░██╔══██╗██║██╔══██║██║░░╚██╗██╔══██╗
 ░░░██║░░░██║░░██║██║██║░░██║╚██████╔╝██║░░██║
 ░░░╚═╝░░░╚═╝░░╚═╝╚═╝╚═╝░░╚═╝░╚═════╝░╚═╝░░╚═╝
-{Style.RESET_ALL}\n{Style.RESET_ALL}\n{Fore.BLUE}{Style.BRIGHT}Utilized APIs:{Style.RESET_ALL} {Fore.LIGHTBLACK_EX}\n.:{enabled_display}:. {Style.RESET_ALL}
+{Style.RESET_ALL}
 """
     print(ascii_art)
 
@@ -140,12 +132,15 @@ def main():
             else:
                 ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
                 final_path = output_path or f"triagr_report_{ts}.pdf"
+                # One shared collector across all IOCs → the PDF's top-of-report
+                # connectivity table is an aggregate for the whole run.
+                collector = health.HealthCollector()
 
                 def _enrich_one_input(ioc):
                     print(f"[*] Enriching: {ioc}")
                     (cs, misp, abuse, gn, ioc_type, tf, sh, vt_file, vt_ip,
                      vt_rel, ii, us, cm, mdti, spur, censys, vt_ip_rel, vt_dom,
-                     ) = main_enrich_get_single_ioc_information(ioc, gn_session)
+                     ) = main_enrich_get_single_ioc_information(ioc, gn_session, collector=collector)
                     norm = normalize_results(
                         ioc_type, cs, misp, abuse, gn, tf, sh, vt_file, vt_ip,
                         vt_rel, ii, us, cm, mdti, spur, censys, vt_ip_rel, vt_dom,
@@ -156,7 +151,8 @@ def main():
 
                 with ThreadPoolExecutor(max_workers=_PDF_WORKERS) as pool:
                     results = list(pool.map(_enrich_one_input, valid_iocs))
-                render_pdf_report(results, final_path, table_ip=table_ip)
+                render_pdf_report(results, final_path, table_ip=table_ip,
+                                  api_health=health.build_api_health(collector))
                 print(f"\n[+] PDF report saved to: {final_path}")
                 save_script_runtime_to_file(runtime_filename=RUNTIME_FILENAME)
         else:
@@ -204,12 +200,15 @@ def main():
         else:
             ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
             final_path = output_path or f"triagr_report_{ts}.pdf"
+            # One shared collector across all IOCs → the PDF's top-of-report
+            # connectivity table is an aggregate for the whole run.
+            collector = health.HealthCollector()
 
             def _enrich_one_pdf(ioc):
                 print(f"[*] Enriching: {ioc}")
                 (cs, misp, abuse, gn, ioc_type, tf, sh, vt_file, vt_ip,
                  vt_rel, ii, us, cm, mdti, spur, censys, vt_ip_rel, vt_dom,
-                 ) = main_enrich_get_single_ioc_information(ioc, gn_session)
+                 ) = main_enrich_get_single_ioc_information(ioc, gn_session, collector=collector)
                 norm = normalize_results(
                     ioc_type, cs, misp, abuse, gn, tf, sh, vt_file, vt_ip,
                     vt_rel, ii, us, cm, mdti, spur, censys, vt_ip_rel, vt_dom,
@@ -221,7 +220,8 @@ def main():
             with ThreadPoolExecutor(max_workers=_PDF_WORKERS) as pool:
                 results = list(pool.map(_enrich_one_pdf, valid_iocs))
 
-            render_pdf_report(results, final_path, table_ip=table_ip)
+            render_pdf_report(results, final_path, table_ip=table_ip,
+                              api_health=health.build_api_health(collector))
             print(f"\n[+] PDF report saved to: {final_path}")
             save_script_runtime_to_file(runtime_filename=RUNTIME_FILENAME)
 

@@ -23,7 +23,8 @@ def misp_get_indicator_information(secret, ioc):
                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
                    }
         parameters = {"returnFormat": "json", "value": f"{ioc}"}
-        misp_res = http.post(f"{MISP_API_DOMAIN}/attributes/restSearch", headers=headers, json=parameters,
+        domain = MISP_API_DOMAIN.rstrip("/")
+        misp_res = http.post(f"{domain}/attributes/restSearch", headers=headers, json=parameters,
                              verify=False)
         return misp_res
     except Exception as E:
