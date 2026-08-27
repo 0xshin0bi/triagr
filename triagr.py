@@ -1,6 +1,7 @@
 """Attributer - IOC enrichment CLI entry point."""
 import argparse
 import datetime
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from colorama import Fore, Style
@@ -13,6 +14,14 @@ from apis.greynoise_client import gn_open_session
 from orchestrator import enrich_resolution_usage, main_enrich_get_single_ioc_information
 from output.normalized import normalize_results
 from output.normalized_printer import print_normalized_result, print_source_connectivity
+
+# Some Windows consoles default to a legacy codepage (e.g. cp1255) that can't
+# encode the Unicode box-drawing characters used in the banner and report
+# borders, crashing on the very first print(). Force UTF-8 wherever the
+# runtime supports reconfiguring the stream.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _read_iocs_from_file(path):
