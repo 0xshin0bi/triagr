@@ -185,12 +185,3 @@ Net result: an analyst gets the overlap of everything that has an opinion on an 
 | **idle** (grey) | Configured but not queried for this IOC type (e.g. Shodan on a domain) |
 
 ---
-
-## Tips
-
-- Empty sections mean no source returned results for that IOC type - check **SOURCE CONNECTIVITY** to confirm the source was actually reachable.
-- The startup banner lists which APIs are active based on your `.env`.
-- PDF reports mirror the console sections; the SOURCE CONNECTIVITY summary is console-only.
-- File hashes skip IP-only sources (GreyNoise, Shodan, AbuseIPDB, etc.) automatically.
-- Every HTTP call has a 20-second default timeout; override with the `TRIAGR_HTTP_TIMEOUT` env var (seconds).
-- Team Cymru's `/details` endpoint is much slower for high-volume IPs (public resolvers, large CDNs return multi-megabyte netflow sets), so it gets its own 120-second budget — override with `TRIAGR_CYMRU_TIMEOUT` (seconds).
