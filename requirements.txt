@@ -1,0 +1,9 @@
+requests
+python-dotenv
+colorama
+falconpy
+greynoise
+ipinfo
+shodan
+censys
+reportlab

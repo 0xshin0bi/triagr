@@ -11,5 +11,6 @@ __pycache__
 .venv
 *_report_*
 *.txt
+!requirements.txt
 *.pdf
 .claude
